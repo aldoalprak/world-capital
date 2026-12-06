@@ -223,7 +223,10 @@ renderList();
 /* panel */
 function setMode(m){mode=m;$("mExplore").setAttribute("aria-pressed",m==="explore");$("mQuiz").setAttribute("aria-pressed",m==="quiz");
   if(m==="quiz"){if(quiz.region!==region||!quiz.deck)startQuiz();else if(quiz.q&&!quiz.q.done)renderQ();else nextQ();}else{sel=null;showInfo();styleMap();}}
-$("mExplore").onclick=()=>setMode("explore");$("mQuiz").onclick=()=>setMode("quiz");
+/* phones: "Quiz me" opens the map full screen; "Explore" closes it again, unless the user had opened it themselves */
+let autoFull=false;
+$("mExplore").onclick=()=>{if(autoFull)setFull(false);setMode("explore");};
+$("mQuiz").onclick=()=>{if(MOB.matches&&!$("fig").classList.contains("full")){setFull(true);autoFull=true;}setMode("quiz");};
 function showInfo(){
   if(!sel){setSheet(false);setPeek(`<span class="hint">Tap a country or a capital dot</span>`);$("pane").innerHTML=`<p class="hint">Tap a country or a capital dot on the map, or any name in the list below. Use the continent buttons to zoom in; capital names appear as you zoom.</p><p class="hint">Memory tip: learn one continent at a time, then switch on <b>Quiz me</b> for that continent until you can get a streak of 10.</p>`;return;}
   const d=sel;setSheet(true);setPeek(`${d.f} ${esc(d.c)} · <span style="color:var(--acc)">${esc(d.k)}</span>`);$("pane").innerHTML=`<div class="info"><div class="flag">${d.f}</div><h2>${esc(d.c)}</h2><div class="region">${d.r}</div><div style="margin-top:10px;font-size:13px;color:var(--mute)">Capital</div><div class="cap-name">${esc(d.k)}</div>${d.note?`<div class="note">${esc(d.note)}</div>`:""}${factsHTML(d)}</div>`;
@@ -419,6 +422,7 @@ function draw(){
   $("zin").onclick=()=>svg.transition().call(zoom.scaleBy,1.8);$("zout").onclick=()=>svg.transition().call(zoom.scaleBy,1/1.8);
 }
 function setFull(on){
+  if(!on)autoFull=false;
   $("fig").classList.toggle("full",on);document.body.classList.toggle("noscroll",on);
   $("fs").setAttribute("aria-pressed",on);$("fs").setAttribute("aria-label",on?"Exit full screen":"Full screen");
   $("fs").innerHTML=on?`<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>`:`<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
