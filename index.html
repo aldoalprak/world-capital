@@ -51,17 +51,16 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
 .fig{position:relative;aspect-ratio:1.9;background:var(--sea);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
-.fig{contain:paint;isolation:isolate}
-/* own GPU layer: phone browsers garbled the map when it re-rendered under the changing bottom sheet */
-.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;transform:translateZ(0)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .fig .load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-weight:600}
 .zoombtns{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
 .zoombtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;font-weight:700}
-.country{stroke:var(--bg);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer;transition:opacity .2s}
+.country{stroke:var(--bg);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill-opacity .2s,stroke-opacity .2s}
 .country.off{fill:var(--land)!important;cursor:default}
-.country.dim{opacity:.28}.country.sel{stroke:var(--ink);stroke-width:2}
+/* dim with fill-opacity, not opacity: opacity makes the browser paint each of ~190 dimmed shapes in its own offscreen layer, which garbled the map on some phone GPUs in Learn */
+.country.dim{fill-opacity:.28;stroke-opacity:.28}.country.sel{stroke:var(--ink);stroke-width:2}
 .cap{fill:var(--ink);stroke:var(--card);vector-effect:non-scaling-stroke;stroke-width:1.2;cursor:pointer}
-.cap.dim{opacity:.2}.cap.sel{fill:#fff;stroke:var(--ink);stroke-width:2.5}
+.cap.dim{fill-opacity:.2;stroke-opacity:.2}.cap.sel{fill:#fff;stroke:var(--ink);stroke-width:2.5}
 .lbl{font:600 11px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--sea);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .lbl.big{font-size:14px;font-weight:700}
 .clbl{font:600 10px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.06em;fill:var(--ink);opacity:.72;text-anchor:middle;dominant-baseline:middle;paint-order:stroke;stroke:color-mix(in srgb,var(--card) 55%,transparent);stroke-linejoin:round;pointer-events:none}
@@ -462,9 +461,7 @@ function vis(whole){
 }
 function go(k,cx,cy,whole){
   const W=size()[0],[t,b]=vis(whole);
-  /* phones in Learn: jump instead of animating; the animation re-renders the whole map every frame while the sheet's content changes, and that garbled the screen */
-  const ms=MOB.matches&&mode==="learn"?0:650;
-  d3.select("#map").interrupt().transition().duration(ms).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*cx,(t+b)/2-k*cy).scale(k));
+  d3.select("#map").transition().duration(650).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*cx,(t+b)/2-k*cy).scale(k));
 }
 function fitRegion(whole){
   if(!gRoot)return;const [W]=size(),[t,bt]=vis(whole),H=bt-t;
