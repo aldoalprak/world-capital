@@ -77,15 +77,47 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--acc)}
 .done h2{font-size:26px}
 @media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.fig{aspect-ratio:1.5}}
-@media(max-width:600px){.fig{aspect-ratio:1.3}}
+.zoombtns svg{width:20px;height:20px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.hit{fill:transparent;stroke:none;cursor:pointer}
+.grip,.peek{display:none}
+/* full screen is done in CSS, not the Fullscreen API, because iPhone Safari has no element full screen */
+.fig.full{position:fixed;inset:0;z-index:30;border-radius:0;border:0;aspect-ratio:auto;height:100vh;height:100dvh}
+body.noscroll{overflow:hidden}
+@media(min-width:601px) and (min-height:501px){
+  body.noscroll .panel{position:fixed;z-index:40;top:16px;right:16px;width:300px;max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 8px 30px #0004}
+  body.noscroll .zoombtns{right:auto;left:16px}
+}
+/* phones: tall map, one-row tabs, and the panel becomes a bottom sheet over the map */
+@media(max-width:600px){.fig{aspect-ratio:auto;height:min(68svh,640px)}header p{font-size:14px}}
+@media(max-height:500px) and (min-width:601px){.fig{aspect-ratio:auto;height:82svh}}
+@media(max-width:600px),(max-height:500px){
+  .stage{grid-template-columns:minmax(0,1fr)}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;position:relative;padding-bottom:2px;scroll-snap-type:x proximity}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;scroll-snap-align:start}
+  .zoombtns{top:10px;bottom:auto}
+  .panel{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:52svh;overflow:auto;overscroll-behavior:contain;border-radius:18px 18px 0 0;border-bottom:0;padding:2px 14px calc(14px + env(safe-area-inset-bottom));gap:10px;box-shadow:0 -6px 24px #0003;transform:translateY(110%);transition:transform .25s}
+  body.mapvis .panel{transform:none}
+  .grip{display:block;align-self:stretch;border:0;background:none;padding:8px 0 4px;min-height:30px;touch-action:none}
+  .grip::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:auto}
+  .panel.min #pane{display:none}
+  .panel.min .peek{display:block;font-weight:600;padding:0 2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .info .flag{font-size:30px}.info h2{font-size:24px}.info .cap-name{font-size:20px}
+  .q h2{font-size:21px}
+  .opts{grid-template-columns:1fr 1fr}
+  .qrev{display:none}
+  .qreg{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
+}
 </style>
 <section class="band mapband"><div class="wrap">
   <div class="tabs" id="tabs" role="group" aria-label="Continent"></div>
   <div class="stage">
     <div class="fig" id="fig"><div class="load" id="load">Loading map…</div><svg id="map" aria-label="World map of countries and capitals"></svg>
-      <div class="zoombtns"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div></div>
-    <aside class="panel">
+      <div class="zoombtns"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="fs" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div></div>
+    <aside class="panel" id="panel">
+      <button class="grip" id="grip" aria-label="Show or hide the panel" aria-expanded="true"></button>
       <div class="modes" role="group" aria-label="Mode"><button id="mExplore" aria-pressed="true">Explore</button><button id="mQuiz" aria-pressed="false">Quiz me</button></div>
+      <div class="peek" id="peek"></div>
       <div id="pane"></div>
     </aside>
   </div>
@@ -125,12 +157,26 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const byN=new Map(D.map(d=>[d.n,d])),byI=new Map(D.map(d=>[d.i,d]));
 let region="All",mode="explore",sel=null,feats=[],path,proj,zoom,gRoot,curK=1,quiz={q:null,score:0,total:0,streak:0,missed:[],deck:null,size:0,region:null};
 const $=id=>document.getElementById(id);
+const MOB=matchMedia("(max-width:600px),(max-height:500px)"),COARSE=matchMedia("(pointer:coarse)");
+
+/* bottom sheet (phones only; on desktop these calls change nothing visible) */
+function setSheet(open){$("panel").classList.toggle("min",!open);$("grip").setAttribute("aria-expanded",open);}
+function setPeek(html){$("peek").innerHTML=html;}
+{
+  let y0=null,swiped=false;
+  $("grip").addEventListener("pointerdown",e=>{y0=e.clientY;swiped=false;});
+  $("grip").addEventListener("pointerup",e=>{if(y0==null)return;const dy=e.clientY-y0;y0=null;if(Math.abs(dy)>30){swiped=true;setSheet(dy<0);}});
+  $("grip").addEventListener("click",()=>{if(swiped){swiped=false;return;}setSheet($("panel").classList.contains("min"));});
+}
+/* show the sheet only while the map is on screen, so it never covers the country list */
+new IntersectionObserver(([en])=>document.body.classList.toggle("mapvis",en.intersectionRatio>=.3),{threshold:[0,.3]}).observe($("fig"));
+function afterScroll(fn){let done=false;const go=()=>{if(!done){done=true;fn();}};addEventListener("scrollend",go,{once:true});setTimeout(go,700);}
 
 /* tabs */
 $("tabs").innerHTML=[["All","var(--ink)"],...R].map(([n,c])=>`<button data-r="${n}" style="--c:${c}" aria-pressed="${n==="All"}"><i></i>${n}${n==="All"?"":` <span style="opacity:.6">${D.filter(d=>d.r===n).length}</span>`}</button>`).join("");
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setRegion(b.dataset.r);});
 function setRegion(r){region=r;
-  for(const x of $("tabs").children)x.setAttribute("aria-pressed",x.dataset.r===r);styleMap();fitRegion();if(mode==="quiz")startQuiz();renderList();}
+  for(const x of $("tabs").children){x.setAttribute("aria-pressed",x.dataset.r===r);if(x.dataset.r===r&&MOB.matches)$("tabs").scrollTo({left:x.offsetLeft-8,behavior:"smooth"});}styleMap();fitRegion();if(mode==="quiz")startQuiz();renderList();}
 
 /* list */
 function renderList(){
@@ -144,7 +190,10 @@ $("q").addEventListener("input",renderList);
 $("hideCaps").addEventListener("change",e=>$("list").classList.toggle("hide",e.target.checked));
 $("list").addEventListener("click",e=>{const b=e.target.closest(".it");if(!b)return;
   if($("list").classList.contains("hide")&&!b.classList.contains("rev")){b.classList.add("rev");return;}
-  if(mode!=="explore")setMode("explore");select(byI.get(b.dataset.i),true);$("fig").scrollIntoView({behavior:"smooth",block:"center"});});
+  if(mode!=="explore")setMode("explore");const d=byI.get(b.dataset.i);
+  /* on phones, zoom once the map has scrolled into place, so the country lands above the bottom sheet */
+  if(MOB.matches){select(d,false);$("fig").scrollIntoView({behavior:"smooth",block:"start"});afterScroll(()=>zoomTo(d));}
+  else{select(d,true);$("fig").scrollIntoView({behavior:"smooth",block:"center"});}});
 renderList();
 
 /* panel */
@@ -152,8 +201,8 @@ function setMode(m){mode=m;$("mExplore").setAttribute("aria-pressed",m==="explor
   if(m==="quiz"){if(quiz.region!==region||!quiz.deck)startQuiz();else if(quiz.q&&!quiz.q.done)renderQ();else nextQ();}else{sel=null;showInfo();styleMap();}}
 $("mExplore").onclick=()=>setMode("explore");$("mQuiz").onclick=()=>setMode("quiz");
 function showInfo(){
-  if(!sel){$("pane").innerHTML=`<p class="hint">Tap a country or a capital dot on the map, or any name in the list below. Use the continent buttons to zoom in; capital names appear as you zoom.</p><p class="hint">Memory tip: learn one continent at a time, then switch on <b>Quiz me</b> for that continent until you can get a streak of 10.</p>`;return;}
-  const d=sel;$("pane").innerHTML=`<div class="info"><div class="flag">${d.f}</div><h2>${esc(d.c)}</h2><div class="region">${d.r}</div><div style="margin-top:10px;font-size:13px;color:var(--mute)">Capital</div><div class="cap-name">${esc(d.k)}</div>${d.note?`<div class="note">${esc(d.note)}</div>`:""}</div>`;
+  if(!sel){setSheet(false);setPeek(`<span class="hint">Tap a country or a capital dot</span>`);$("pane").innerHTML=`<p class="hint">Tap a country or a capital dot on the map, or any name in the list below. Use the continent buttons to zoom in; capital names appear as you zoom.</p><p class="hint">Memory tip: learn one continent at a time, then switch on <b>Quiz me</b> for that continent until you can get a streak of 10.</p>`;return;}
+  const d=sel;setSheet(true);setPeek(`${d.f} ${esc(d.c)} · <span style="color:var(--acc)">${esc(d.k)}</span>`);$("pane").innerHTML=`<div class="info"><div class="flag">${d.f}</div><h2>${esc(d.c)}</h2><div class="region">${d.r}</div><div style="margin-top:10px;font-size:13px;color:var(--mute)">Capital</div><div class="cap-name">${esc(d.k)}</div>${d.note?`<div class="note">${esc(d.note)}</div>`:""}</div>`;
 }
 function pool(){return D.filter(d=>region==="All"||d.r===region)}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -172,19 +221,22 @@ function progress(){
   return `<div class="hint" style="font-size:14px">Question ${asked} of ${quiz.size}${region==="All"?" · whole world":` · ${region}`}</div><div class="prog"><i style="width:${asked/quiz.size*100}%"></i></div>`;
 }
 function renderDone(){
-  quiz.q=null;sel=null;styleMap();fitRegion();
+  quiz.q=null;sel=null;styleMap();
   const pct=quiz.total?Math.round(quiz.score/quiz.total*100):0,where=region==="All"?"every capital in the world":`every capital in ${region}`;
+  setSheet(true);setPeek(`Round finished: ${quiz.score} of ${quiz.total} right`);
   $("pane").innerHTML=`${regionPicker()}<div class="done"><div class="ask hint">Round finished: you went through ${where}.</div><h2>${quiz.score} of ${quiz.total} right (${pct}%)</h2></div>
   ${quiz.missed.length?`<div class="hint" style="font-size:14px"><b>Missed (${quiz.missed.length}):</b> ${quiz.missed.map(m=>`${esc(m.c)} – ${esc(m.k)}`).join(", ")}</div>`:`<div class="hint"><b>Perfect round.</b> You know them all.</div>`}
   <div class="row">${quiz.missed.length?`<button class="btn" id="rm">Retry the ${quiz.missed.length} I missed</button>`:""}<button class="btn${quiz.missed.length?" ghost":""}" id="ra">Start a new round</button></div>`;
   bindPicker();
   const missed=quiz.missed;if($("rm"))$("rm").onclick=()=>startQuiz(missed);$("ra").onclick=()=>startQuiz();
+  fitRegion();
 }
 function nextQ(){
   if(!quiz.deck||!quiz.deck.length){renderDone();return;}
   const p=pool(),d=quiz.deck.pop(),type=Math.random()<.7?"cap":"cty";
   const others=shuffle(p.filter(x=>x!==d)).slice(0,3);if(others.length<3)others.push(...shuffle(D.filter(x=>x!==d&&!others.includes(x))).slice(0,3-others.length));
-  quiz.q={d,type,opts:shuffle([d,...others]),done:false};if(type==="cap"){sel=d;styleMap();zoomTo(d);}else{sel=null;styleMap();fitRegion();}renderQ();
+  /* render the question first: on phones the sheet's height decides where the map centres */
+  quiz.q={d,type,opts:shuffle([d,...others]),done:false};sel=type==="cap"?d:null;setSheet(true);renderQ();styleMap();if(type==="cap")zoomTo(d);else fitRegion();
 }
 function renderQ(){
   const {d,type,opts,done}=quiz.q;
@@ -192,7 +244,8 @@ function renderQ(){
   <div class="opts">${opts.map((o,i)=>`<button data-k="${i}">${esc(type==="cap"?o.k:o.c)}</button>`).join("")}</div>
   <div class="score"><span><b>${quiz.score}</b>/${quiz.total} right</span><span>streak <b>${quiz.streak}</b></span></div>
   ${done?`<div class="row"><button class="btn" id="nx">${quiz.deck.length?"Next question →":"See my result →"}</button></div>`:""}
-  ${quiz.missed.length?`<div class="hint" style="font-size:14px"><b>To review:</b> ${quiz.missed.slice(-8).map(m=>`${esc(m.c)} – ${esc(m.k)}`).join(", ")}</div>`:""}`;
+  ${quiz.missed.length?`<div class="hint qrev" style="font-size:14px"><b>To review:</b> ${quiz.missed.slice(-8).map(m=>`${esc(m.c)} – ${esc(m.k)}`).join(", ")}</div>`:""}`;
+  setPeek(type==="cap"?`Capital of ${d.f} ${esc(d.c)}?${done?` <span style="color:var(--acc)">${esc(d.k)}</span>`:""}`:`Which country has ${esc(d.k)}?${done?` <span style="color:var(--acc)">${esc(d.c)}</span>`:""}`);
   bindPicker();$("pane").querySelectorAll(".opts button").forEach(b=>b.onclick=()=>answer(+b.dataset.k));
   if(done){$("nx").onclick=nextQ;$("nx").focus();}
 }
@@ -211,6 +264,7 @@ function styleMap(){
   if(!gRoot)return;
   gRoot.selectAll(".country").classed("dim",f=>{const d=byN.get(f.id);return d&&region!=="All"&&d.r!==region}).classed("sel",f=>sel&&f.id===sel.n);
   gRoot.selectAll(".cap").classed("dim",d=>region!=="All"&&d.r!==region).classed("sel",d=>d===sel).attr("r",d=>(d===sel?5:2.6)/Math.sqrt(curK));
+  gRoot.selectAll(".hit").attr("r",Math.max(11/curK,6/Math.sqrt(curK)));
   labels();countryLabels();
   /* hover tooltips would give away answers in the quiz */
   gRoot.selectAll(".country title").text(f=>{const d=byN.get(f.id);return mode==="quiz"?"":d?`${d.c} — ${d.k}`:(f.properties.name||"")});
@@ -237,11 +291,26 @@ function labels(){
    .text(d=>d===sel?(quizHide?"?":d.k+(region==="All"&&k<3.2?` (${d.c})`:"")):d.k);
 }
 function size(){const s=$("map");return[s.clientWidth,s.clientHeight]}
-function fitRegion(){
-  if(!gRoot)return;const [W,H]=size();
+/* the part of the map not hidden by the bottom sheet or the screen edge, as [top, bottom] in map pixels */
+function vis(whole){
+  const H=size()[1];if(whole||!MOB.matches)return[0,H];
+  const r=$("fig").getBoundingClientRect(),top=Math.max(0,-r.top),bot=Math.min(H,innerHeight-$("panel").offsetHeight-r.top);
+  return bot-top<120?[0,H]:[top,bot];
+}
+function go(k,cx,cy,whole){
+  const W=size()[0],[t,b]=vis(whole);
+  d3.select("#map").transition().duration(650).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*cx,(t+b)/2-k*cy).scale(k));
+}
+function fitRegion(whole){
+  if(!gRoot)return;const [W]=size(),[t,bt]=vis(whole),H=bt-t;
   const fs=region==="All"?null:feats.filter(f=>{const d=byN.get(f.id);return d&&d.r===region});
   let b;
-  if(!fs){b=[[0,0],[W,H]];}
+  if(!fs&&size()[1]>W*.8){
+    /* portrait phone: let the inhabited latitudes fill the height and pan sideways, starting on Europe and Africa */
+    const y1=proj([20,75])[1],y2=proj([20,-56])[1];
+    go(Math.min(2.6,.96*H/(y2-y1)),proj([20,0])[0],(y1+y2)/2,whole);return;
+  }
+  if(!fs){b=[[0,0],[W,size()[1]]];}
   else{
     const pts=D.filter(d=>d.r===region&&!(region==="Oceania"&&d.lon<0)).map(d=>proj([d.lon,d.lat]));
     const main=fs.filter(f=>!["643","250","840","124"].includes(f.id)||region==="Europe"&&f.id==="250");
@@ -250,23 +319,33 @@ function fitRegion(){
     if(region==="North America")b=[[proj([-170,72])[0],proj([-170,72])[1]],[proj([-55,7])[0],proj([-55,7])[1]]];
     pts.forEach(([x,y])=>{b[0][0]=Math.min(b[0][0],x);b[0][1]=Math.min(b[0][1],y);b[1][0]=Math.max(b[1][0],x);b[1][1]=Math.max(b[1][1],y)});
   }
-  const k=Math.min(12,.92/Math.max((b[1][0]-b[0][0])/W,(b[1][1]-b[0][1])/H)),cx=(b[0][0]+b[1][0])/2,cy=(b[0][1]+b[1][1])/2;
-  d3.select("#map").transition().duration(650).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*cx,H/2-k*cy).scale(k));
+  const k=Math.min(12,.92/Math.max((b[1][0]-b[0][0])/W,(b[1][1]-b[0][1])/H));
+  go(k,(b[0][0]+b[1][0])/2,(b[0][1]+b[1][1])/2,whole);
 }
 function zoomTo(d){
-  const [W,H]=size(),[x,y]=proj([d.lon,d.lat]),f=feats.find(f=>f.id===d.n);
+  const [W]=size(),[t,bt]=vis(),H=bt-t,[x,y]=proj([d.lon,d.lat]),f=feats.find(f=>f.id===d.n);
   let k=6;if(f){const b=path.bounds(f),s=Math.max((b[1][0]-b[0][0])/W,(b[1][1]-b[0][1])/H);k=Math.max(2.2,Math.min(14,.35/s));}
-  d3.select("#map").transition().duration(650).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*x,H/2-k*y).scale(k));
+  go(k,x,y);
 }
 
+let drawn=[0,0];
 async function load(){
   const res=await fetch("countries-50m.json");const reader=res.body.getReader();let got=0,chunks=[];
   for(;;){const {done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;$("load").textContent=`Loading map… ${Math.round(got/1024)} KB`;}
   const topo=JSON.parse(await new Blob(chunks).text());
   feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.id!=="010");
-  const [W,H]=size();
+  draw();
+  $("load").remove();styleMap();
+  if(sel)zoomTo(sel);else if(size()[1]>size()[0]*.8)fitRegion(true);
+  /* redraw for the new size after rotating the phone or toggling full screen */
+  let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{const s=size();if(s[0]===drawn[0]&&s[1]===drawn[1])return;
+    draw();styleMap();if(sel)zoomTo(sel);else fitRegion();},150)}).observe($("fig"));
+}
+function draw(){
+  const [W,H]=drawn=size();curK=1;
   proj=d3.geoNaturalEarth1().fitExtent([[4,4],[W-4,H-4]],{type:"Sphere"});path=d3.geoPath(proj);
   const svg=d3.select("#map").attr("viewBox",`0 0 ${W} ${H}`);
+  svg.on(".zoom",null).on("click",null).selectAll("*").remove();
   gRoot=svg.append("g");
   gRoot.append("path").attr("d",path({type:"Sphere"})).attr("fill","var(--sea)");
   gRoot.append("path").attr("d",path(d3.geoGraticule10())).attr("fill","none").attr("stroke","var(--line)").attr("stroke-width",.4).attr("vector-effect","non-scaling-stroke");
@@ -274,6 +353,10 @@ async function load(){
     .attr("fill",f=>{const d=byN.get(f.id);return d?COL[d.r]:null})
     .on("click",(e,f)=>{const d=byN.get(f.id);if(!d||mode==="quiz")return;select(d,false)})
     .append("title").text(f=>{const d=byN.get(f.id);return d?`${d.c} — ${d.k}`:(f.properties.name||"")});
+  /* touch screens: an invisible finger-sized ring around each capital dot */
+  if(COARSE.matches)gRoot.append("g").selectAll("circle").data(D).join("circle").attr("class","hit")
+    .attr("cx",d=>proj([d.lon,d.lat])[0]).attr("cy",d=>proj([d.lon,d.lat])[1]).attr("r",11)
+    .on("click",(e,d)=>{if(mode==="quiz")return;select(d,false)});
   gRoot.append("g").selectAll("circle").data(D).join("circle").attr("class","cap")
     .attr("cx",d=>proj([d.lon,d.lat])[0]).attr("cy",d=>proj([d.lon,d.lat])[1]).attr("r",2.6)
     .on("click",(e,d)=>{if(mode==="quiz")return;select(d,false)})
@@ -288,10 +371,23 @@ async function load(){
   gRoot.append("g").attr("id","clabels");
   gRoot.append("g").attr("id","labels");
   zoom=d3.zoom().scaleExtent([1,40]).translateExtent([[0,0],[W,H]]).on("zoom",e=>{gRoot.attr("transform",e.transform);if(Math.abs(e.transform.k-curK)>.05){curK=e.transform.k;styleMap();}});
-  svg.call(zoom);
+  svg.call(zoom).call(zoom.transform,d3.zoomIdentity);
+  /* touch screens: a tap on sea or on an unlisted territory picks the nearest capital within 24px */
+  if(COARSE.matches)svg.on("click",e=>{
+    const c=e.target.classList;if(mode==="quiz"||c.contains("cap")||c.contains("hit")||c.contains("country")&&!c.contains("off"))return;
+    const [x,y]=d3.pointer(e,gRoot.node());let best=null,bd=(24/curK)**2;
+    for(const d of D){if(region!=="All"&&d.r!==region)continue;const [px,py]=proj([d.lon,d.lat]),dd=(px-x)**2+(py-y)**2;if(dd<bd){bd=dd;best=d;}}
+    if(best)select(best,false);
+  });
   $("zin").onclick=()=>svg.transition().call(zoom.scaleBy,1.8);$("zout").onclick=()=>svg.transition().call(zoom.scaleBy,1/1.8);
-  $("load").remove();styleMap();
 }
+function setFull(on){
+  $("fig").classList.toggle("full",on);document.body.classList.toggle("noscroll",on);
+  $("fs").setAttribute("aria-pressed",on);$("fs").setAttribute("aria-label",on?"Exit full screen":"Full screen");
+  $("fs").innerHTML=on?`<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>`:`<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
+}
+$("fs").onclick=()=>setFull(!$("fig").classList.contains("full"));
+addEventListener("keydown",e=>{if(e.key==="Escape"&&$("fig").classList.contains("full"))setFull(false);});
 load().catch(()=>{$("load").textContent="The map couldn't load. The list below still has every country and capital."});
 }
 </script>
