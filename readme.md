@@ -1,5 +1,11 @@
 Go to https://aldoalprak.github.io/world-capital/
 
+## Landmark photos and memory tips
+
+Each capital has a landmark photo (`const LM=` in `index.html`): the landmark's name, its English Wikipedia article, and a 500px photo from Wikimedia Commons, which the page loads straight from Wikimedia.
+Only Commons photos are used, because many images on English Wikipedia itself are non-free. Palau has no photo. If a photo stops loading, the page hides it.
+Memory tips for tricky capitals are in `const TIP=`. Edit both by hand.
+
 ## Refreshing the country facts
 
 The country panel shows each country's leaders, currency, population, land area and population density.
