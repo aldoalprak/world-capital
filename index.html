@@ -55,12 +55,12 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .fig .load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-weight:600}
 .zoombtns{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
 .zoombtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;font-weight:700}
-.country{stroke:var(--bg);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill-opacity .2s,stroke-opacity .2s}
+.country{fill:var(--c);stroke:var(--bg);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .2s,stroke .2s}
 .country.off{fill:var(--land)!important;cursor:default}
-/* dim with fill-opacity, not opacity: opacity makes the browser paint each of ~190 dimmed shapes in its own offscreen layer, which garbled the map on some phone GPUs in Learn */
-.country.dim{fill-opacity:.28;stroke-opacity:.28}.country.sel{stroke:var(--ink);stroke-width:2}
+/* dim with a solid colour mixed toward the sea instead of any transparency: ~190 see-through shapes garbled the map on some phone GPUs (Learn, and Explore with a continent picked) */
+.country.dim{fill:color-mix(in srgb,var(--c) 28%,var(--sea));stroke:color-mix(in srgb,var(--bg) 28%,var(--sea))}.country.sel{stroke:var(--ink);stroke-width:2}
 .cap{fill:var(--ink);stroke:var(--card);vector-effect:non-scaling-stroke;stroke-width:1.2;cursor:pointer}
-.cap.dim{fill-opacity:.2;stroke-opacity:.2}.cap.sel{fill:#fff;stroke:var(--ink);stroke-width:2.5}
+.cap.dim{fill:color-mix(in srgb,var(--ink) 25%,var(--sea));stroke:color-mix(in srgb,var(--card) 20%,var(--sea))}.cap.sel{fill:#fff;stroke:var(--ink);stroke-width:2.5}
 .lbl{font:600 11px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--sea);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .lbl.big{font-size:14px;font-weight:700}
 .clbl{font:600 10px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.06em;fill:var(--ink);opacity:.72;text-anchor:middle;dominant-baseline:middle;paint-order:stroke;stroke:color-mix(in srgb,var(--card) 55%,transparent);stroke-linejoin:round;pointer-events:none}
@@ -112,7 +112,7 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 kbd{font:600 12px Barlow,sans-serif;border:1px solid currentColor;border-radius:4px;padding:0 5px;margin-left:6px;opacity:.75}
 @media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.fig{aspect-ratio:1.5}}
 .zoombtns svg{width:20px;height:20px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.hit{fill:transparent;stroke:none;cursor:pointer}
+.hit{fill:none;stroke:none;pointer-events:all;cursor:pointer}
 .grip,.peek{display:none}
 /* full screen is done in CSS, not the Fullscreen API, because iPhone Safari has no element full screen */
 .fig.full{position:fixed;inset:0;z-index:30;border-radius:0;border:0;aspect-ratio:auto;height:100vh;height:100dvh}
@@ -512,7 +512,7 @@ function draw(){
   gRoot.append("path").attr("d",path({type:"Sphere"})).attr("fill","var(--sea)");
   gRoot.append("path").attr("d",path(d3.geoGraticule10())).attr("fill","none").attr("stroke","var(--line)").attr("stroke-width",.4).attr("vector-effect","non-scaling-stroke");
   gRoot.append("g").selectAll("path").data(feats).join("path").attr("class",f=>"country"+(byN.has(f.id)?"":" off")).attr("d",path)
-    .attr("fill",f=>{const d=byN.get(f.id);return d?COL[d.r]:null})
+    .style("--c",f=>{const d=byN.get(f.id);return d?COL[d.r]:null})
     .on("click",(e,f)=>{const d=byN.get(f.id);if(d)pick(d)})
     .append("title").text(f=>{const d=byN.get(f.id);return d?`${d.c} — ${d.k}`:(f.properties.name||"")});
   /* touch screens: an invisible finger-sized ring around each capital dot */
