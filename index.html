@@ -69,6 +69,11 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .row{display:flex;gap:6px;flex-wrap:wrap}
 .btn{border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:600}
 .btn.ghost{background:none;color:var(--ink);border-color:var(--line)}
+.qreg{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.qreg select{font:inherit;font-size:16px;font-weight:600;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px}
+.qreg select:focus-visible{outline:3px solid var(--eu);outline-offset:2px}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;background:var(--acc)}
+.done h2{font-size:26px}
 @media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.fig{aspect-ratio:1.5}}
 @media(max-width:600px){.fig{aspect-ratio:1.3}}
 </style>
@@ -116,13 +121,14 @@ const R=[["Africa","var(--af)"],["Asia","var(--as)"],["Europe","var(--eu)"],["No
 const COL=Object.fromEntries(R);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const byN=new Map(D.map(d=>[d.n,d])),byI=new Map(D.map(d=>[d.i,d]));
-let region="All",mode="explore",sel=null,feats=[],path,proj,zoom,gRoot,curK=1,quiz={q:null,score:0,total:0,streak:0,missed:[]};
+let region="All",mode="explore",sel=null,feats=[],path,proj,zoom,gRoot,curK=1,quiz={q:null,score:0,total:0,streak:0,missed:[],deck:null,size:0,region:null};
 const $=id=>document.getElementById(id);
 
 /* tabs */
 $("tabs").innerHTML=[["All","var(--ink)"],...R].map(([n,c])=>`<button data-r="${n}" style="--c:${c}" aria-pressed="${n==="All"}"><i></i>${n}${n==="All"?"":` <span style="opacity:.6">${D.filter(d=>d.r===n).length}</span>`}</button>`).join("");
-$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;region=b.dataset.r;
-  for(const x of $("tabs").children)x.setAttribute("aria-pressed",x===b);styleMap();fitRegion();if(mode==="quiz")nextQ();renderList();});
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setRegion(b.dataset.r);});
+function setRegion(r){region=r;
+  for(const x of $("tabs").children)x.setAttribute("aria-pressed",x.dataset.r===r);styleMap();fitRegion();if(mode==="quiz")startQuiz();renderList();}
 
 /* list */
 function renderList(){
@@ -141,7 +147,7 @@ renderList();
 
 /* panel */
 function setMode(m){mode=m;$("mExplore").setAttribute("aria-pressed",m==="explore");$("mQuiz").setAttribute("aria-pressed",m==="quiz");
-  if(m==="quiz")nextQ();else{sel=null;showInfo();styleMap();}}
+  if(m==="quiz"){if(quiz.region!==region||!quiz.deck)startQuiz();else if(quiz.q&&!quiz.q.done)renderQ();else nextQ();}else{sel=null;showInfo();styleMap();}}
 $("mExplore").onclick=()=>setMode("explore");$("mQuiz").onclick=()=>setMode("quiz");
 function showInfo(){
   if(!sel){$("pane").innerHTML=`<p class="hint">Tap a country or a capital dot on the map, or any name in the list below. Use the continent buttons to zoom in; capital names appear as you zoom.</p><p class="hint">Memory tip: learn one continent at a time, then switch on <b>Quiz me</b> for that continent until you can get a streak of 10.</p>`;return;}
@@ -149,19 +155,43 @@ function showInfo(){
 }
 function pool(){return D.filter(d=>region==="All"||d.r===region)}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+/* a quiz round asks every country in the chosen region once, in random order */
+function startQuiz(list){
+  const deck=shuffle([...(list||pool())]);
+  quiz={q:null,score:0,total:0,streak:0,missed:[],deck,size:deck.length,region};nextQ();
+}
+function regionPicker(){
+  return `<label class="qreg">Quiz me on<select id="qr">${[["All",`All regions (${D.length})`],...R.map(([n])=>[n,`${n} (${D.filter(d=>d.r===n).length})`])]
+    .map(([v,t])=>`<option value="${v}"${v===region?" selected":""}>${t}</option>`).join("")}</select></label>`;
+}
+function bindPicker(){$("qr").onchange=e=>setRegion(e.target.value);}
+function progress(){
+  const asked=quiz.size-quiz.deck.length;
+  return `<div class="hint" style="font-size:14px">Question ${asked} of ${quiz.size}${region==="All"?" · whole world":` · ${region}`}</div><div class="prog"><i style="width:${asked/quiz.size*100}%"></i></div>`;
+}
+function renderDone(){
+  quiz.q=null;sel=null;styleMap();fitRegion();
+  const pct=quiz.total?Math.round(quiz.score/quiz.total*100):0,where=region==="All"?"every capital in the world":`every capital in ${region}`;
+  $("pane").innerHTML=`${regionPicker()}<div class="done"><div class="ask hint">Round finished: you went through ${where}.</div><h2>${quiz.score} of ${quiz.total} right (${pct}%)</h2></div>
+  ${quiz.missed.length?`<div class="hint" style="font-size:14px"><b>Missed (${quiz.missed.length}):</b> ${quiz.missed.map(m=>`${esc(m.c)} – ${esc(m.k)}`).join(", ")}</div>`:`<div class="hint"><b>Perfect round.</b> You know them all.</div>`}
+  <div class="row">${quiz.missed.length?`<button class="btn" id="rm">Retry the ${quiz.missed.length} I missed</button>`:""}<button class="btn${quiz.missed.length?" ghost":""}" id="ra">Start a new round</button></div>`;
+  bindPicker();
+  const missed=quiz.missed;if($("rm"))$("rm").onclick=()=>startQuiz(missed);$("ra").onclick=()=>startQuiz();
+}
 function nextQ(){
-  const p=pool(),d=p[Math.random()*p.length|0],type=Math.random()<.7?"cap":"cty";
+  if(!quiz.deck||!quiz.deck.length){renderDone();return;}
+  const p=pool(),d=quiz.deck.pop(),type=Math.random()<.7?"cap":"cty";
   const others=shuffle(p.filter(x=>x!==d)).slice(0,3);if(others.length<3)others.push(...shuffle(D.filter(x=>x!==d&&!others.includes(x))).slice(0,3-others.length));
   quiz.q={d,type,opts:shuffle([d,...others]),done:false};if(type==="cap"){sel=d;styleMap();zoomTo(d);}else{sel=null;styleMap();fitRegion();}renderQ();
 }
 function renderQ(){
   const {d,type,opts,done}=quiz.q;
-  $("pane").innerHTML=`<div class="q"><div class="ask">${type==="cap"?"What is the capital of":"Which country has this capital?"}</div><h2>${type==="cap"?`${d.f} ${esc(d.c)}`:esc(d.k)}</h2></div>
+  $("pane").innerHTML=`${regionPicker()}${progress()}<div class="q"><div class="ask">${type==="cap"?"What is the capital of":"Which country has this capital?"}</div><h2>${type==="cap"?`${d.f} ${esc(d.c)}`:esc(d.k)}</h2></div>
   <div class="opts">${opts.map((o,i)=>`<button data-k="${i}">${esc(type==="cap"?o.k:o.c)}</button>`).join("")}</div>
   <div class="score"><span><b>${quiz.score}</b>/${quiz.total} right</span><span>streak <b>${quiz.streak}</b></span></div>
-  ${done?`<div class="row"><button class="btn" id="nx">Next question →</button></div>`:""}
+  ${done?`<div class="row"><button class="btn" id="nx">${quiz.deck.length?"Next question →":"See my result →"}</button></div>`:""}
   ${quiz.missed.length?`<div class="hint" style="font-size:14px"><b>To review:</b> ${quiz.missed.slice(-8).map(m=>`${esc(m.c)} – ${esc(m.k)}`).join(", ")}</div>`:""}`;
-  $("pane").querySelectorAll(".opts button").forEach(b=>b.onclick=()=>answer(+b.dataset.k));
+  bindPicker();$("pane").querySelectorAll(".opts button").forEach(b=>b.onclick=()=>answer(+b.dataset.k));
   if(done){$("nx").onclick=nextQ;$("nx").focus();}
 }
 function answer(k){
