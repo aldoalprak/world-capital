@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World Capitals Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a friendly classroom atlas, clear and confident.
+   IDEA: the pull-down wall map in a geography classroom plus the atlas index at the back.
+   PICTURE: the world map itself, coloured by continent, every capital a dot.
+   COLOUR and TYPE: sea blue ground, six continent inks; Barlow Condensed headings, Barlow body.
+   LAYOUT: modest title, big map, controls under it, then the index by continent. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f8f6,#11171b);--ink:light-dark(#16202a,#e8edf0);--mute:light-dark(#5b6872,#9aa8b2);--line:light-dark(#d9dfe2,#26323a);--sea:light-dark(#cfe4ec,#0f2633);--land:light-dark(#e6e2d8,#2b3338);--card:light-dark(#fff,#182127);--af:#e1a23b;--as:#d9614b;--eu:#4f87cf;--na:#4fa46e;--sa:#9b6bc4;--oc:#22a9aa;--acc:#d9614b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid var(--eu);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+
+<style>
+header.band{padding-bottom:10px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px}
+header h1{font-size:clamp(32px,4.5vw,48px)}
+header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
+.count{font-family:"Barlow Condensed";font-size:18px;color:var(--mute)}
+.count b{font-size:32px;color:var(--ink)}
+</style>
+<header class="band"><div class="wrap">
+  <div><h1>World capitals atlas</h1>
+  <p>All 193 UN member states plus the two observer states (Vatican City and Palestine). Tap any country or dot to see its capital, pick a continent to zoom in, then test yourself with the quiz.</p></div>
+  <div class="count"><b>195</b> countries · <b>6</b> continents</div>
+</div></header>
+
+<style>
+.mapband{padding-top:0}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:9px 14px;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.tabs button i{width:12px;height:12px;border-radius:50%;background:var(--c,var(--mute))}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.fig{position:relative;aspect-ratio:1.9;background:var(--sea);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.fig .load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-weight:600}
+.zoombtns{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+.zoombtns button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;font-weight:700}
+.country{stroke:var(--bg);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer;transition:opacity .2s}
+.country.off{fill:var(--land)!important;cursor:default}
+.country.dim{opacity:.28}.country.sel{stroke:var(--ink);stroke-width:2}
+.cap{fill:var(--ink);stroke:var(--card);vector-effect:non-scaling-stroke;stroke-width:1.2;cursor:pointer}
+.cap.dim{opacity:.2}.cap.sel{fill:#fff;stroke:var(--ink);stroke-width:2.5}
+.lbl{font:600 11px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--sea);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.lbl.big{font-size:14px;font-weight:700}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg);border-radius:10px;padding:4px}
+.modes button{border:0;background:none;border-radius:8px;min-height:40px;font-weight:600}
+.modes button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px #0002}
+.info .flag{font-size:38px;line-height:1}
+.info h2{font-size:30px;margin-top:6px}.info .cap-name{font-size:22px;font-weight:600;color:var(--acc)}
+.info .note{color:var(--mute);font-size:14px;margin-top:6px}.info .region{font-size:13px;color:var(--mute)}
+.hint{color:var(--mute);font-size:15px}
+.q h2{font-size:24px}.q .ask{font-size:15px;color:var(--mute)}
+.opts{display:grid;gap:6px}
+.opts button{text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;min-height:44px;font-weight:600}
+.opts button.ok{background:#4fa46e;color:#fff;border-color:#4fa46e}.opts button.bad{background:#d9614b;color:#fff;border-color:#d9614b}
+.score{display:flex;gap:14px;font-family:"Barlow Condensed";font-size:17px;color:var(--mute)}.score b{color:var(--ink);font-size:22px}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:600}
+.btn.ghost{background:none;color:var(--ink);border-color:var(--line)}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.fig{aspect-ratio:1.5}}
+@media(max-width:600px){.fig{aspect-ratio:1.3}}
+</style>
+<section class="band mapband"><div class="wrap">
+  <div class="tabs" id="tabs" role="group" aria-label="Continent"></div>
+  <div class="stage">
+    <div class="fig" id="fig"><div class="load" id="load">Loading map…</div><svg id="map" aria-label="World map of countries and capitals"></svg>
+      <div class="zoombtns"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div></div>
+    <aside class="panel">
+      <div class="modes" role="group" aria-label="Mode"><button id="mExplore" aria-pressed="true">Explore</button><button id="mQuiz" aria-pressed="false">Quiz me</button></div>
+      <div id="pane"></div>
+    </aside>
+  </div>
+</div></section>
+
+<style>
+.idx h2{font-size:34px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 6px}
+.tools input{font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px;flex:1 1 240px;max-width:420px}
+.tools label{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:600}
+.tools input[type=checkbox]{width:20px;height:20px;flex:none;min-height:0}
+.cont{margin-top:26px}.cont h3{font-size:26px;display:flex;align-items:center;gap:10px;border-bottom:3px solid var(--c);padding-bottom:6px}
+.cont h3 small{font:500 15px Barlow;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 24px;margin-top:6px}
+.it{display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 8px;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;text-align:left;width:100%}
+.it:hover{background:var(--card)}
+.it .f{font-size:20px;grid-row:span 2}.it .cn{font-weight:600}.it .ck{color:var(--acc);font-weight:600}
+.it .nt{grid-column:2;font-size:13px;color:var(--mute)}
+.hide .it .ck{color:transparent;background:var(--line);border-radius:4px}.hide .it.rev .ck{color:var(--acc);background:none}
+.foot{color:var(--mute);font-size:14px;margin-top:30px;max-width:80ch}
+</style>
+<section class="band idx"><div class="wrap">
+  <h2>The full list, by continent</h2>
+  <div class="tools"><input id="q" type="search" placeholder="Search a country or capital…" aria-label="Search"><label><input type="checkbox" id="hideCaps"> Hide capitals (tap to reveal)</label></div>
+  <div id="list"></div>
+  <p class="foot">Not counted above: Taiwan (Taipei) and Kosovo (Pristina), which are recognised by some countries but are not UN members. Countries with more than one capital show the official one first, with a note. Indonesia's capital is still Jakarta; Nusantara is planned to become the political capital by 2028.</p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+{
+const D=[{"i":"AFG","n":"004","c":"Afghanistan","k":"Kabul","note":"","r":"Asia","lat":34.517,"lon":69.183,"f":"🇦🇫"},{"i":"ALB","n":"008","c":"Albania","k":"Tirana","note":"","r":"Europe","lat":41.328,"lon":19.819,"f":"🇦🇱"},{"i":"DZA","n":"012","c":"Algeria","k":"Algiers","note":"","r":"Africa","lat":36.763,"lon":3.051,"f":"🇩🇿"},{"i":"AND","n":"020","c":"Andorra","k":"Andorra la Vella","note":"","r":"Europe","lat":42.5,"lon":1.516,"f":"🇦🇩"},{"i":"AGO","n":"024","c":"Angola","k":"Luanda","note":"","r":"Africa","lat":-8.838,"lon":13.234,"f":"🇦🇴"},{"i":"ATG","n":"028","c":"Antigua and Barbuda","k":"St. John's","note":"","r":"North America","lat":17.118,"lon":-61.85,"f":"🇦🇬"},{"i":"ARG","n":"032","c":"Argentina","k":"Buenos Aires","note":"","r":"South America","lat":-34.603,"lon":-58.398,"f":"🇦🇷"},{"i":"ARM","n":"051","c":"Armenia","k":"Yerevan","note":"","r":"Asia","lat":40.181,"lon":44.514,"f":"🇦🇲"},{"i":"AUS","n":"036","c":"Australia","k":"Canberra","note":"","r":"Oceania","lat":-35.283,"lon":149.129,"f":"🇦🇺"},{"i":"AUT","n":"040","c":"Austria","k":"Vienna","note":"","r":"Europe","lat":48.2,"lon":16.367,"f":"🇦🇹"},{"i":"AZE","n":"031","c":"Azerbaijan","k":"Baku","note":"","r":"Asia","lat":40.395,"lon":49.862,"f":"🇦🇿"},{"i":"BHS","n":"044","c":"Bahamas","k":"Nassau","note":"","r":"North America","lat":25.083,"lon":-77.35,"f":"🇧🇸"},{"i":"BHR","n":"048","c":"Bahrain","k":"Manama","note":"","r":"Asia","lat":26.236,"lon":50.583,"f":"🇧🇭"},{"i":"BGD","n":"050","c":"Bangladesh","k":"Dhaka","note":"","r":"Asia","lat":23.723,"lon":90.409,"f":"🇧🇩"},{"i":"BRB","n":"052","c":"Barbados","k":"Bridgetown","note":"","r":"North America","lat":13.102,"lon":-59.617,"f":"🇧🇧"},{"i":"BLR","n":"112","c":"Belarus","k":"Minsk","note":"","r":"Europe","lat":53.9,"lon":27.567,"f":"🇧🇾"},{"i":"BEL","n":"056","c":"Belgium","k":"Brussels","note":"","r":"Europe","lat":50.833,"lon":4.333,"f":"🇧🇪"},{"i":"BLZ","n":"084","c":"Belize","k":"Belmopan","note":"","r":"North America","lat":17.252,"lon":-88.767,"f":"🇧🇿"},{"i":"BEN","n":"204","c":"Benin","k":"Porto-Novo","note":"Cotonou is the seat of government","r":"Africa","lat":6.483,"lon":2.617,"f":"🇧🇯"},{"i":"BTN","n":"064","c":"Bhutan","k":"Thimphu","note":"","r":"Asia","lat":27.473,"lon":89.639,"f":"🇧🇹"},{"i":"BOL","n":"068","c":"Bolivia","k":"Sucre","note":"La Paz is the seat of government","r":"South America","lat":-19.047,"lon":-65.26,"f":"🇧🇴"},{"i":"BIH","n":"070","c":"Bosnia and Herzegovina","k":"Sarajevo","note":"","r":"Europe","lat":43.85,"lon":18.383,"f":"🇧🇦"},{"i":"BWA","n":"072","c":"Botswana","k":"Gaborone","note":"","r":"Africa","lat":-24.646,"lon":25.912,"f":"🇧🇼"},{"i":"BRA","n":"076","c":"Brazil","k":"Brasília","note":"","r":"South America","lat":-15.783,"lon":-47.916,"f":"🇧🇷"},{"i":"BRN","n":"096","c":"Brunei","k":"Bandar Seri Begawan","note":"","r":"Asia","lat":4.883,"lon":114.933,"f":"🇧🇳"},{"i":"BGR","n":"100","c":"Bulgaria","k":"Sofia","note":"","r":"Europe","lat":42.683,"lon":23.317,"f":"🇧🇬"},{"i":"BFA","n":"854","c":"Burkina Faso","k":"Ouagadougou","note":"","r":"Africa","lat":12.37,"lon":-1.525,"f":"🇧🇫"},{"i":"BDI","n":"108","c":"Burundi","k":"Gitega","note":"Bujumbura is the economic capital","r":"Africa","lat":-3.427,"lon":29.925,"f":"🇧🇮"},{"i":"KHM","n":"116","c":"Cambodia","k":"Phnom Penh","note":"","r":"Asia","lat":11.55,"lon":104.917,"f":"🇰🇭"},{"i":"CMR","n":"120","c":"Cameroon","k":"Yaoundé","note":"","r":"Africa","lat":3.867,"lon":11.517,"f":"🇨🇲"},{"i":"CAN","n":"124","c":"Canada","k":"Ottawa","note":"","r":"North America","lat":45.417,"lon":-75.7,"f":"🇨🇦"},{"i":"CPV","n":"132","c":"Cape Verde","k":"Praia","note":"","r":"Africa","lat":14.917,"lon":-23.517,"f":"🇨🇻"},{"i":"CAF","n":"140","c":"Central African Republic","k":"Bangui","note":"","r":"Africa","lat":4.367,"lon":18.558,"f":"🇨🇫"},{"i":"TCD","n":"148","c":"Chad","k":"N'Djamena","note":"","r":"Africa","lat":12.113,"lon":15.049,"f":"🇹🇩"},{"i":"CHL","n":"152","c":"Chile","k":"Santiago","note":"","r":"South America","lat":-33.45,"lon":-70.667,"f":"🇨🇱"},{"i":"CHN","n":"156","c":"China","k":"Beijing","note":"","r":"Asia","lat":39.929,"lon":116.388,"f":"🇨🇳"},{"i":"COL","n":"170","c":"Colombia","k":"Bogotá","note":"","r":"South America","lat":4.596,"lon":-74.083,"f":"🇨🇴"},{"i":"COM","n":"174","c":"Comoros","k":"Moroni","note":"","r":"Africa","lat":-11.704,"lon":43.24,"f":"🇰🇲"},{"i":"CRI","n":"188","c":"Costa Rica","k":"San José","note":"","r":"North America","lat":9.935,"lon":-84.084,"f":"🇨🇷"},{"i":"CIV","n":"384","c":"Côte d'Ivoire","k":"Yamoussoukro","note":"Abidjan is the economic hub and seat of most government offices","r":"Africa","lat":6.818,"lon":-5.276,"f":"🇨🇮"},{"i":"HRV","n":"191","c":"Croatia","k":"Zagreb","note":"","r":"Europe","lat":45.8,"lon":16,"f":"🇭🇷"},{"i":"CUB","n":"192","c":"Cuba","k":"Havana","note":"","r":"North America","lat":23.132,"lon":-82.364,"f":"🇨🇺"},{"i":"CYP","n":"196","c":"Cyprus","k":"Nicosia","note":"","r":"Europe","lat":35.167,"lon":33.367,"f":"🇨🇾"},{"i":"CZE","n":"203","c":"Czechia","k":"Prague","note":"","r":"Europe","lat":50.083,"lon":14.466,"f":"🇨🇿"},{"i":"DNK","n":"208","c":"Denmark","k":"Copenhagen","note":"","r":"Europe","lat":55.676,"lon":12.568,"f":"🇩🇰"},{"i":"DJI","n":"262","c":"Djibouti","k":"Djibouti","note":"","r":"Africa","lat":11.595,"lon":43.148,"f":"🇩🇯"},{"i":"DMA","n":"212","c":"Dominica","k":"Roseau","note":"","r":"North America","lat":15.301,"lon":-61.387,"f":"🇩🇲"},{"i":"DOM","n":"214","c":"Dominican Republic","k":"Santo Domingo","note":"","r":"North America","lat":18.47,"lon":-69.9,"f":"🇩🇴"},{"i":"COD","n":"180","c":"DR Congo","k":"Kinshasa","note":"","r":"Africa","lat":-4.33,"lon":15.315,"f":"🇨🇩"},{"i":"ECU","n":"218","c":"Ecuador","k":"Quito","note":"","r":"South America","lat":-0.215,"lon":-78.5,"f":"🇪🇨"},{"i":"EGY","n":"818","c":"Egypt","k":"Cairo","note":"A New Administrative Capital is being built east of Cairo","r":"Africa","lat":30.05,"lon":31.25,"f":"🇪🇬"},{"i":"SLV","n":"222","c":"El Salvador","k":"San Salvador","note":"","r":"North America","lat":13.71,"lon":-89.203,"f":"🇸🇻"},{"i":"GNQ","n":"226","c":"Equatorial Guinea","k":"Malabo","note":"","r":"Africa","lat":3.75,"lon":8.783,"f":"🇬🇶"},{"i":"ERI","n":"232","c":"Eritrea","k":"Asmara","note":"","r":"Africa","lat":15.333,"lon":38.933,"f":"🇪🇷"},{"i":"EST","n":"233","c":"Estonia","k":"Tallinn","note":"","r":"Europe","lat":59.434,"lon":24.728,"f":"🇪🇪"},{"i":"SWZ","n":"748","c":"Eswatini","k":"Mbabane","note":"Lobamba is the royal and legislative capital","r":"Africa","lat":-26.317,"lon":31.133,"f":"🇸🇿"},{"i":"ETH","n":"231","c":"Ethiopia","k":"Addis Ababa","note":"","r":"Africa","lat":9.033,"lon":38.7,"f":"🇪🇹"},{"i":"FJI","n":"242","c":"Fiji","k":"Suva","note":"","r":"Oceania","lat":-18.133,"lon":178.442,"f":"🇫🇯"},{"i":"FIN","n":"246","c":"Finland","k":"Helsinki","note":"","r":"Europe","lat":60.176,"lon":24.934,"f":"🇫🇮"},{"i":"FRA","n":"250","c":"France","k":"Paris","note":"","r":"Europe","lat":48.867,"lon":2.333,"f":"🇫🇷"},{"i":"GAB","n":"266","c":"Gabon","k":"Libreville","note":"","r":"Africa","lat":0.385,"lon":9.458,"f":"🇬🇦"},{"i":"GMB","n":"270","c":"Gambia","k":"Banjul","note":"","r":"Africa","lat":13.454,"lon":-16.592,"f":"🇬🇲"},{"i":"GEO","n":"268","c":"Georgia","k":"Tbilisi","note":"","r":"Asia","lat":41.725,"lon":44.791,"f":"🇬🇪"},{"i":"DEU","n":"276","c":"Germany","k":"Berlin","note":"","r":"Europe","lat":52.522,"lon":13.402,"f":"🇩🇪"},{"i":"GHA","n":"288","c":"Ghana","k":"Accra","note":"","r":"Africa","lat":5.55,"lon":-0.217,"f":"🇬🇭"},{"i":"GRC","n":"300","c":"Greece","k":"Athens","note":"","r":"Europe","lat":37.983,"lon":23.733,"f":"🇬🇷"},{"i":"GRD","n":"308","c":"Grenada","k":"St. George's","note":"","r":"North America","lat":12.053,"lon":-61.742,"f":"🇬🇩"},{"i":"GTM","n":"320","c":"Guatemala","k":"Guatemala City","note":"","r":"North America","lat":14.621,"lon":-90.527,"f":"🇬🇹"},{"i":"GIN","n":"324","c":"Guinea","k":"Conakry","note":"","r":"Africa","lat":9.532,"lon":-13.68,"f":"🇬🇳"},{"i":"GNB","n":"624","c":"Guinea-Bissau","k":"Bissau","note":"","r":"Africa","lat":11.865,"lon":-15.598,"f":"🇬🇼"},{"i":"GUY","n":"328","c":"Guyana","k":"Georgetown","note":"","r":"South America","lat":6.802,"lon":-58.167,"f":"🇬🇾"},{"i":"HTI","n":"332","c":"Haiti","k":"Port-au-Prince","note":"","r":"North America","lat":18.541,"lon":-72.336,"f":"🇭🇹"},{"i":"HND","n":"340","c":"Honduras","k":"Tegucigalpa","note":"","r":"North America","lat":14.102,"lon":-87.218,"f":"🇭🇳"},{"i":"HUN","n":"348","c":"Hungary","k":"Budapest","note":"","r":"Europe","lat":47.5,"lon":19.083,"f":"🇭🇺"},{"i":"ISL","n":"352","c":"Iceland","k":"Reykjavík","note":"","r":"Europe","lat":64.15,"lon":-21.95,"f":"🇮🇸"},{"i":"IND","n":"356","c":"India","k":"New Delhi","note":"","r":"Asia","lat":28.6,"lon":77.2,"f":"🇮🇳"},{"i":"IDN","n":"360","c":"Indonesia","k":"Jakarta","note":"Nusantara is planned as political capital by 2028; Jakarta stays capital until a presidential decree","r":"Asia","lat":-6.174,"lon":106.829,"f":"🇮🇩"},{"i":"IRN","n":"364","c":"Iran","k":"Tehran","note":"","r":"Asia","lat":35.672,"lon":51.424,"f":"🇮🇷"},{"i":"IRQ","n":"368","c":"Iraq","k":"Baghdad","note":"","r":"Asia","lat":33.339,"lon":44.394,"f":"🇮🇶"},{"i":"IRL","n":"372","c":"Ireland","k":"Dublin","note":"","r":"Europe","lat":53.333,"lon":-6.249,"f":"🇮🇪"},{"i":"ISR","n":"376","c":"Israel","k":"Jerusalem","note":"Status disputed internationally; most embassies are in Tel Aviv","r":"Asia","lat":31.778,"lon":35.207,"f":"🇮🇱"},{"i":"ITA","n":"380","c":"Italy","k":"Rome","note":"","r":"Europe","lat":41.896,"lon":12.483,"f":"🇮🇹"},{"i":"JAM","n":"388","c":"Jamaica","k":"Kingston","note":"","r":"North America","lat":17.977,"lon":-76.767,"f":"🇯🇲"},{"i":"JPN","n":"392","c":"Japan","k":"Tokyo","note":"","r":"Asia","lat":35.685,"lon":139.751,"f":"🇯🇵"},{"i":"JOR","n":"400","c":"Jordan","k":"Amman","note":"","r":"Asia","lat":31.95,"lon":35.933,"f":"🇯🇴"},{"i":"KAZ","n":"398","c":"Kazakhstan","k":"Astana","note":"","r":"Asia","lat":51.181,"lon":71.428,"f":"🇰🇿"},{"i":"KEN","n":"404","c":"Kenya","k":"Nairobi","note":"","r":"Africa","lat":-1.283,"lon":36.817,"f":"🇰🇪"},{"i":"KIR","n":"296","c":"Kiribati","k":"South Tarawa","note":"","r":"Oceania","lat":1.338,"lon":173.018,"f":"🇰🇮"},{"i":"KWT","n":"414","c":"Kuwait","k":"Kuwait City","note":"","r":"Asia","lat":29.37,"lon":47.978,"f":"🇰🇼"},{"i":"KGZ","n":"417","c":"Kyrgyzstan","k":"Bishkek","note":"","r":"Asia","lat":42.873,"lon":74.585,"f":"🇰🇬"},{"i":"LAO","n":"418","c":"Laos","k":"Vientiane","note":"","r":"Asia","lat":17.967,"lon":102.6,"f":"🇱🇦"},{"i":"LVA","n":"428","c":"Latvia","k":"Riga","note":"","r":"Europe","lat":56.95,"lon":24.1,"f":"🇱🇻"},{"i":"LBN","n":"422","c":"Lebanon","k":"Beirut","note":"","r":"Asia","lat":33.872,"lon":35.51,"f":"🇱🇧"},{"i":"LSO","n":"426","c":"Lesotho","k":"Maseru","note":"","r":"Africa","lat":-29.317,"lon":27.483,"f":"🇱🇸"},{"i":"LBR","n":"430","c":"Liberia","k":"Monrovia","note":"","r":"Africa","lat":6.311,"lon":-10.805,"f":"🇱🇷"},{"i":"LBY","n":"434","c":"Libya","k":"Tripoli","note":"","r":"Africa","lat":32.893,"lon":13.18,"f":"🇱🇾"},{"i":"LIE","n":"438","c":"Liechtenstein","k":"Vaduz","note":"","r":"Europe","lat":47.134,"lon":9.517,"f":"🇱🇮"},{"i":"LTU","n":"440","c":"Lithuania","k":"Vilnius","note":"","r":"Europe","lat":54.683,"lon":25.317,"f":"🇱🇹"},{"i":"LUX","n":"442","c":"Luxembourg","k":"Luxembourg","note":"","r":"Europe","lat":49.612,"lon":6.13,"f":"🇱🇺"},{"i":"MDG","n":"450","c":"Madagascar","k":"Antananarivo","note":"","r":"Africa","lat":-18.917,"lon":47.517,"f":"🇲🇬"},{"i":"MWI","n":"454","c":"Malawi","k":"Lilongwe","note":"","r":"Africa","lat":-13.983,"lon":33.783,"f":"🇲🇼"},{"i":"MYS","n":"458","c":"Malaysia","k":"Kuala Lumpur","note":"Putrajaya is the administrative centre","r":"Asia","lat":3.167,"lon":101.7,"f":"🇲🇾"},{"i":"MDV","n":"462","c":"Maldives","k":"Malé","note":"","r":"Asia","lat":4.167,"lon":73.5,"f":"🇲🇻"},{"i":"MLI","n":"466","c":"Mali","k":"Bamako","note":"","r":"Africa","lat":12.65,"lon":-8,"f":"🇲🇱"},{"i":"MLT","n":"470","c":"Malta","k":"Valletta","note":"","r":"Europe","lat":35.9,"lon":14.515,"f":"🇲🇹"},{"i":"MHL","n":"584","c":"Marshall Islands","k":"Majuro","note":"","r":"Oceania","lat":7.103,"lon":171.38,"f":"🇲🇭"},{"i":"MRT","n":"478","c":"Mauritania","k":"Nouakchott","note":"","r":"Africa","lat":18.086,"lon":-15.975,"f":"🇲🇷"},{"i":"MUS","n":"480","c":"Mauritius","k":"Port Louis","note":"","r":"Africa","lat":-20.167,"lon":57.5,"f":"🇲🇺"},{"i":"MEX","n":"484","c":"Mexico","k":"Mexico City","note":"","r":"North America","lat":19.442,"lon":-99.131,"f":"🇲🇽"},{"i":"FSM","n":"583","c":"Micronesia","k":"Palikir","note":"","r":"Oceania","lat":6.917,"lon":158.15,"f":"🇫🇲"},{"i":"MDA","n":"498","c":"Moldova","k":"Chișinău","note":"","r":"Europe","lat":47.005,"lon":28.858,"f":"🇲🇩"},{"i":"MCO","n":"492","c":"Monaco","k":"Monaco","note":"","r":"Europe","lat":43.74,"lon":7.407,"f":"🇲🇨"},{"i":"MNG","n":"496","c":"Mongolia","k":"Ulaanbaatar","note":"","r":"Asia","lat":47.917,"lon":106.917,"f":"🇲🇳"},{"i":"MNE","n":"499","c":"Montenegro","k":"Podgorica","note":"","r":"Europe","lat":42.466,"lon":19.266,"f":"🇲🇪"},{"i":"MAR","n":"504","c":"Morocco","k":"Rabat","note":"","r":"Africa","lat":34.025,"lon":-6.836,"f":"🇲🇦"},{"i":"MOZ","n":"508","c":"Mozambique","k":"Maputo","note":"","r":"Africa","lat":-25.955,"lon":32.589,"f":"🇲🇿"},{"i":"MMR","n":"104","c":"Myanmar","k":"Naypyidaw","note":"Yangon is the largest city","r":"Asia","lat":19.767,"lon":96.119,"f":"🇲🇲"},{"i":"NAM","n":"516","c":"Namibia","k":"Windhoek","note":"","r":"Africa","lat":-22.57,"lon":17.084,"f":"🇳🇦"},{"i":"NRU","n":"520","c":"Nauru","k":"Yaren","note":"No official capital; Yaren is the seat of government","r":"Oceania","lat":-0.548,"lon":166.921,"f":"🇳🇷"},{"i":"NPL","n":"524","c":"Nepal","k":"Kathmandu","note":"","r":"Asia","lat":27.717,"lon":85.317,"f":"🇳🇵"},{"i":"NLD","n":"528","c":"Netherlands","k":"Amsterdam","note":"The government sits in The Hague","r":"Europe","lat":52.35,"lon":4.917,"f":"🇳🇱"},{"i":"NZL","n":"554","c":"New Zealand","k":"Wellington","note":"","r":"Oceania","lat":-41.3,"lon":174.783,"f":"🇳🇿"},{"i":"NIC","n":"558","c":"Nicaragua","k":"Managua","note":"","r":"North America","lat":12.153,"lon":-86.268,"f":"🇳🇮"},{"i":"NER","n":"562","c":"Niger","k":"Niamey","note":"","r":"Africa","lat":13.517,"lon":2.117,"f":"🇳🇪"},{"i":"NGA","n":"566","c":"Nigeria","k":"Abuja","note":"Lagos is the largest city","r":"Africa","lat":9.083,"lon":7.533,"f":"🇳🇬"},{"i":"PRK","n":"408","c":"North Korea","k":"Pyongyang","note":"","r":"Asia","lat":39.019,"lon":125.755,"f":"🇰🇵"},{"i":"MKD","n":"807","c":"North Macedonia","k":"Skopje","note":"","r":"Europe","lat":42,"lon":21.433,"f":"🇲🇰"},{"i":"NOR","n":"578","c":"Norway","k":"Oslo","note":"","r":"Europe","lat":59.917,"lon":10.75,"f":"🇳🇴"},{"i":"OMN","n":"512","c":"Oman","k":"Muscat","note":"","r":"Asia","lat":23.613,"lon":58.593,"f":"🇴🇲"},{"i":"PAK","n":"586","c":"Pakistan","k":"Islamabad","note":"","r":"Asia","lat":33.7,"lon":73.167,"f":"🇵🇰"},{"i":"PLW","n":"585","c":"Palau","k":"Ngerulmud","note":"","r":"Oceania","lat":7.501,"lon":134.624,"f":"🇵🇼"},{"i":"PSE","n":"275","c":"Palestine","k":"East Jerusalem (claimed)","note":"Ramallah is the administrative centre","r":"Asia","lat":31.904,"lon":35.203,"f":"🇵🇸"},{"i":"PAN","n":"591","c":"Panama","k":"Panama City","note":"","r":"North America","lat":8.968,"lon":-79.533,"f":"🇵🇦"},{"i":"PNG","n":"598","c":"Papua New Guinea","k":"Port Moresby","note":"","r":"Oceania","lat":-9.465,"lon":147.193,"f":"🇵🇬"},{"i":"PRY","n":"600","c":"Paraguay","k":"Asunción","note":"","r":"South America","lat":-25.296,"lon":-57.642,"f":"🇵🇾"},{"i":"PER","n":"604","c":"Peru","k":"Lima","note":"","r":"South America","lat":-12.048,"lon":-77.05,"f":"🇵🇪"},{"i":"PHL","n":"608","c":"Philippines","k":"Manila","note":"","r":"Asia","lat":14.604,"lon":120.982,"f":"🇵🇭"},{"i":"POL","n":"616","c":"Poland","k":"Warsaw","note":"","r":"Europe","lat":52.25,"lon":21,"f":"🇵🇱"},{"i":"PRT","n":"620","c":"Portugal","k":"Lisbon","note":"","r":"Europe","lat":38.723,"lon":-9.145,"f":"🇵🇹"},{"i":"QAT","n":"634","c":"Qatar","k":"Doha","note":"","r":"Asia","lat":25.287,"lon":51.533,"f":"🇶🇦"},{"i":"COG","n":"178","c":"Republic of the Congo","k":"Brazzaville","note":"","r":"Africa","lat":-4.259,"lon":15.285,"f":"🇨🇬"},{"i":"ROU","n":"642","c":"Romania","k":"Bucharest","note":"","r":"Europe","lat":44.433,"lon":26.1,"f":"🇷🇴"},{"i":"RUS","n":"643","c":"Russia","k":"Moscow","note":"","r":"Europe","lat":55.752,"lon":37.616,"f":"🇷🇺"},{"i":"RWA","n":"646","c":"Rwanda","k":"Kigali","note":"","r":"Africa","lat":-1.954,"lon":30.061,"f":"🇷🇼"},{"i":"KNA","n":"659","c":"Saint Kitts and Nevis","k":"Basseterre","note":"","r":"North America","lat":17.302,"lon":-62.717,"f":"🇰🇳"},{"i":"LCA","n":"662","c":"Saint Lucia","k":"Castries","note":"","r":"North America","lat":14.002,"lon":-61,"f":"🇱🇨"},{"i":"VCT","n":"670","c":"Saint Vincent and the Grenadines","k":"Kingstown","note":"","r":"North America","lat":13.148,"lon":-61.212,"f":"🇻🇨"},{"i":"WSM","n":"882","c":"Samoa","k":"Apia","note":"","r":"Oceania","lat":-13.842,"lon":-171.739,"f":"🇼🇸"},{"i":"SMR","n":"674","c":"San Marino","k":"City of San Marino","note":"","r":"Europe","lat":43.917,"lon":12.467,"f":"🇸🇲"},{"i":"STP","n":"678","c":"São Tomé and Príncipe","k":"São Tomé","note":"","r":"Africa","lat":0.333,"lon":6.733,"f":"🇸🇹"},{"i":"SAU","n":"682","c":"Saudi Arabia","k":"Riyadh","note":"","r":"Asia","lat":24.641,"lon":46.773,"f":"🇸🇦"},{"i":"SEN","n":"686","c":"Senegal","k":"Dakar","note":"","r":"Africa","lat":14.716,"lon":-17.473,"f":"🇸🇳"},{"i":"SRB","n":"688","c":"Serbia","k":"Belgrade","note":"","r":"Europe","lat":44.819,"lon":20.468,"f":"🇷🇸"},{"i":"SYC","n":"690","c":"Seychelles","k":"Victoria","note":"","r":"Africa","lat":-4.617,"lon":55.45,"f":"🇸🇨"},{"i":"SLE","n":"694","c":"Sierra Leone","k":"Freetown","note":"","r":"Africa","lat":8.47,"lon":-13.234,"f":"🇸🇱"},{"i":"SGP","n":"702","c":"Singapore","k":"Singapore","note":"","r":"Asia","lat":1.293,"lon":103.856,"f":"🇸🇬"},{"i":"SVK","n":"703","c":"Slovakia","k":"Bratislava","note":"","r":"Europe","lat":48.15,"lon":17.117,"f":"🇸🇰"},{"i":"SVN","n":"705","c":"Slovenia","k":"Ljubljana","note":"","r":"Europe","lat":46.055,"lon":14.515,"f":"🇸🇮"},{"i":"SLB","n":"090","c":"Solomon Islands","k":"Honiara","note":"","r":"Oceania","lat":-9.438,"lon":159.95,"f":"🇸🇧"},{"i":"SOM","n":"706","c":"Somalia","k":"Mogadishu","note":"","r":"Africa","lat":2.067,"lon":45.367,"f":"🇸🇴"},{"i":"ZAF","n":"710","c":"South Africa","k":"Pretoria","note":"Executive capital; Cape Town is legislative, Bloemfontein judicial","r":"Africa","lat":-25.707,"lon":28.229,"f":"🇿🇦"},{"i":"KOR","n":"410","c":"South Korea","k":"Seoul","note":"","r":"Asia","lat":37.566,"lon":127,"f":"🇰🇷"},{"i":"SSD","n":"728","c":"South Sudan","k":"Juba","note":"","r":"Africa","lat":4.83,"lon":31.58,"f":"🇸🇸"},{"i":"ESP","n":"724","c":"Spain","k":"Madrid","note":"","r":"Europe","lat":40.4,"lon":-3.683,"f":"🇪🇸"},{"i":"LKA","n":"144","c":"Sri Lanka","k":"Sri Jayawardenepura Kotte","note":"Colombo is the commercial capital","r":"Asia","lat":6.9,"lon":79.95,"f":"🇱🇰"},{"i":"SDN","n":"729","c":"Sudan","k":"Khartoum","note":"","r":"Africa","lat":15.588,"lon":32.534,"f":"🇸🇩"},{"i":"SUR","n":"740","c":"Suriname","k":"Paramaribo","note":"","r":"South America","lat":5.835,"lon":-55.167,"f":"🇸🇷"},{"i":"SWE","n":"752","c":"Sweden","k":"Stockholm","note":"","r":"Europe","lat":59.351,"lon":18.097,"f":"🇸🇪"},{"i":"CHE","n":"756","c":"Switzerland","k":"Bern","note":"Officially the \"federal city\"","r":"Europe","lat":46.917,"lon":7.467,"f":"🇨🇭"},{"i":"SYR","n":"760","c":"Syria","k":"Damascus","note":"","r":"Asia","lat":33.5,"lon":36.3,"f":"🇸🇾"},{"i":"TJK","n":"762","c":"Tajikistan","k":"Dushanbe","note":"","r":"Asia","lat":38.56,"lon":68.774,"f":"🇹🇯"},{"i":"TZA","n":"834","c":"Tanzania","k":"Dodoma","note":"Dar es Salaam is the largest city","r":"Africa","lat":-6.183,"lon":35.75,"f":"🇹🇿"},{"i":"THA","n":"764","c":"Thailand","k":"Bangkok","note":"","r":"Asia","lat":13.75,"lon":100.517,"f":"🇹🇭"},{"i":"TLS","n":"626","c":"Timor-Leste","k":"Dili","note":"","r":"Asia","lat":-8.559,"lon":125.579,"f":"🇹🇱"},{"i":"TGO","n":"768","c":"Togo","k":"Lomé","note":"","r":"Africa","lat":6.132,"lon":1.223,"f":"🇹🇬"},{"i":"TON","n":"776","c":"Tonga","k":"Nukuʻalofa","note":"","r":"Oceania","lat":-21.139,"lon":-175.221,"f":"🇹🇴"},{"i":"TTO","n":"780","c":"Trinidad and Tobago","k":"Port of Spain","note":"","r":"North America","lat":10.652,"lon":-61.517,"f":"🇹🇹"},{"i":"TUN","n":"788","c":"Tunisia","k":"Tunis","note":"","r":"Africa","lat":36.803,"lon":10.18,"f":"🇹🇳"},{"i":"TUR","n":"792","c":"Türkiye","k":"Ankara","note":"Istanbul is the largest city","r":"Asia","lat":39.927,"lon":32.864,"f":"🇹🇷"},{"i":"TKM","n":"795","c":"Turkmenistan","k":"Ashgabat","note":"","r":"Asia","lat":37.95,"lon":58.383,"f":"🇹🇲"},{"i":"TUV","n":"798","c":"Tuvalu","k":"Funafuti","note":"","r":"Oceania","lat":-8.517,"lon":179.217,"f":"🇹🇻"},{"i":"UGA","n":"800","c":"Uganda","k":"Kampala","note":"","r":"Africa","lat":0.317,"lon":32.583,"f":"🇺🇬"},{"i":"UKR","n":"804","c":"Ukraine","k":"Kyiv","note":"","r":"Europe","lat":50.433,"lon":30.517,"f":"🇺🇦"},{"i":"ARE","n":"784","c":"United Arab Emirates","k":"Abu Dhabi","note":"","r":"Asia","lat":24.467,"lon":54.367,"f":"🇦🇪"},{"i":"GBR","n":"826","c":"United Kingdom","k":"London","note":"","r":"Europe","lat":51.5,"lon":-0.117,"f":"🇬🇧"},{"i":"USA","n":"840","c":"United States","k":"Washington, D.C.","note":"","r":"North America","lat":38.9,"lon":-77.009,"f":"🇺🇸"},{"i":"URY","n":"858","c":"Uruguay","k":"Montevideo","note":"","r":"South America","lat":-34.858,"lon":-56.171,"f":"🇺🇾"},{"i":"UZB","n":"860","c":"Uzbekistan","k":"Tashkent","note":"","r":"Asia","lat":41.312,"lon":69.295,"f":"🇺🇿"},{"i":"VUT","n":"548","c":"Vanuatu","k":"Port Vila","note":"","r":"Oceania","lat":-17.733,"lon":168.317,"f":"🇻🇺"},{"i":"VAT","n":"336","c":"Vatican City","k":"Vatican City","note":"","r":"Europe","lat":41.9,"lon":12.448,"f":"🇻🇦"},{"i":"VEN","n":"862","c":"Venezuela","k":"Caracas","note":"","r":"South America","lat":10.501,"lon":-66.917,"f":"🇻🇪"},{"i":"VNM","n":"704","c":"Vietnam","k":"Hanoi","note":"","r":"Asia","lat":21.033,"lon":105.85,"f":"🇻🇳"},{"i":"YEM","n":"887","c":"Yemen","k":"Sanaa","note":"The internationally recognised government is based in Aden","r":"Asia","lat":15.355,"lon":44.207,"f":"🇾🇪"},{"i":"ZMB","n":"894","c":"Zambia","k":"Lusaka","note":"","r":"Africa","lat":-15.417,"lon":28.283,"f":"🇿🇲"},{"i":"ZWE","n":"716","c":"Zimbabwe","k":"Harare","note":"","r":"Africa","lat":-17.818,"lon":31.045,"f":"🇿🇼"}];
+const R=[["Africa","var(--af)"],["Asia","var(--as)"],["Europe","var(--eu)"],["North America","var(--na)"],["South America","var(--sa)"],["Oceania","var(--oc)"]];
+const COL=Object.fromEntries(R);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const byN=new Map(D.map(d=>[d.n,d])),byI=new Map(D.map(d=>[d.i,d]));
+let region="All",mode="explore",sel=null,feats=[],path,proj,zoom,gRoot,curK=1,quiz={q:null,score:0,total:0,streak:0,missed:[]};
+const $=id=>document.getElementById(id);
+
+/* tabs */
+$("tabs").innerHTML=[["All","var(--ink)"],...R].map(([n,c])=>`<button data-r="${n}" style="--c:${c}" aria-pressed="${n==="All"}"><i></i>${n}${n==="All"?"":` <span style="opacity:.6">${D.filter(d=>d.r===n).length}</span>`}</button>`).join("");
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;region=b.dataset.r;
+  for(const x of $("tabs").children)x.setAttribute("aria-pressed",x===b);styleMap();fitRegion();if(mode==="quiz")nextQ();renderList();});
+
+/* list */
+function renderList(){
+  const q=$("q").value.trim().toLowerCase();
+  $("list").innerHTML=R.filter(([n])=>region==="All"||region===n).map(([n,c])=>{
+    const rows=D.filter(d=>d.r===n&&(!q||d.c.toLowerCase().includes(q)||d.k.toLowerCase().includes(q)));
+    if(!rows.length)return"";
+    return `<div class="cont" style="--c:${c}"><h3>${n} <small>${rows.length} countries</small></h3><div class="grid">${rows.map(d=>`<button class="it" data-i="${d.i}"><span class="f">${d.f}</span><span><span class="cn">${esc(d.c)}</span> · <span class="ck">${esc(d.k)}</span></span>${d.note?`<span class="nt">${esc(d.note)}</span>`:""}</button>`).join("")}</div></div>`}).join("")||`<p class="hint">No country or capital matches “${esc(q)}”.</p>`;
+}
+$("q").addEventListener("input",renderList);
+$("hideCaps").addEventListener("change",e=>$("list").classList.toggle("hide",e.target.checked));
+$("list").addEventListener("click",e=>{const b=e.target.closest(".it");if(!b)return;
+  if($("list").classList.contains("hide")&&!b.classList.contains("rev")){b.classList.add("rev");return;}
+  if(mode!=="explore")setMode("explore");select(byI.get(b.dataset.i),true);$("fig").scrollIntoView({behavior:"smooth",block:"center"});});
+renderList();
+
+/* panel */
+function setMode(m){mode=m;$("mExplore").setAttribute("aria-pressed",m==="explore");$("mQuiz").setAttribute("aria-pressed",m==="quiz");
+  if(m==="quiz")nextQ();else{sel=null;showInfo();styleMap();}}
+$("mExplore").onclick=()=>setMode("explore");$("mQuiz").onclick=()=>setMode("quiz");
+function showInfo(){
+  if(!sel){$("pane").innerHTML=`<p class="hint">Tap a country or a capital dot on the map, or any name in the list below. Use the continent buttons to zoom in; capital names appear as you zoom.</p><p class="hint">Memory tip: learn one continent at a time, then switch on <b>Quiz me</b> for that continent until you can get a streak of 10.</p>`;return;}
+  const d=sel;$("pane").innerHTML=`<div class="info"><div class="flag">${d.f}</div><h2>${esc(d.c)}</h2><div class="region">${d.r}</div><div style="margin-top:10px;font-size:13px;color:var(--mute)">Capital</div><div class="cap-name">${esc(d.k)}</div>${d.note?`<div class="note">${esc(d.note)}</div>`:""}</div>`;
+}
+function pool(){return D.filter(d=>region==="All"||d.r===region)}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function nextQ(){
+  const p=pool(),d=p[Math.random()*p.length|0],type=Math.random()<.7?"cap":"cty";
+  const others=shuffle(p.filter(x=>x!==d)).slice(0,3);if(others.length<3)others.push(...shuffle(D.filter(x=>x!==d&&!others.includes(x))).slice(0,3-others.length));
+  quiz.q={d,type,opts:shuffle([d,...others]),done:false};if(type==="cap"){sel=d;styleMap();zoomTo(d);}else{sel=null;styleMap();fitRegion();}renderQ();
+}
+function renderQ(){
+  const {d,type,opts,done}=quiz.q;
+  $("pane").innerHTML=`<div class="q"><div class="ask">${type==="cap"?"What is the capital of":"Which country has this capital?"}</div><h2>${type==="cap"?`${d.f} ${esc(d.c)}`:esc(d.k)}</h2></div>
+  <div class="opts">${opts.map((o,i)=>`<button data-k="${i}">${esc(type==="cap"?o.k:o.c)}</button>`).join("")}</div>
+  <div class="score"><span><b>${quiz.score}</b>/${quiz.total} right</span><span>streak <b>${quiz.streak}</b></span></div>
+  ${done?`<div class="row"><button class="btn" id="nx">Next question →</button></div>`:""}
+  ${quiz.missed.length?`<div class="hint" style="font-size:14px"><b>To review:</b> ${quiz.missed.slice(-8).map(m=>`${esc(m.c)} – ${esc(m.k)}`).join(", ")}</div>`:""}`;
+  $("pane").querySelectorAll(".opts button").forEach(b=>b.onclick=()=>answer(+b.dataset.k));
+  if(done){$("nx").onclick=nextQ;$("nx").focus();}
+}
+function answer(k){
+  const Q=quiz.q;if(Q.done)return;Q.done=true;const right=Q.opts[k]===Q.d;quiz.total++;
+  if(right){quiz.score++;quiz.streak++;}else{quiz.streak=0;if(!quiz.missed.includes(Q.d))quiz.missed.push(Q.d);}
+  renderQ();const bs=$("pane").querySelectorAll(".opts button");
+  Q.opts.forEach((o,i)=>{if(o===Q.d)bs[i].classList.add("ok");else if(i===k)bs[i].classList.add("bad");});
+  if(Q.type==="cty"){sel=Q.d;zoomTo(Q.d);}styleMap();
+}
+showInfo();
+
+/* map */
+function select(d,zoomIn){sel=d;showInfo();styleMap();if(zoomIn)zoomTo(d);}
+function styleMap(){
+  if(!gRoot)return;
+  gRoot.selectAll(".country").classed("dim",f=>{const d=byN.get(f.id);return d&&region!=="All"&&d.r!==region}).classed("sel",f=>sel&&f.id===sel.n);
+  gRoot.selectAll(".cap").classed("dim",d=>region!=="All"&&d.r!==region).classed("sel",d=>d===sel).attr("r",d=>(d===sel?5:2.6)/Math.sqrt(curK));
+  labels();
+}
+function labels(){
+  const k=curK,quizHide=mode==="quiz"&&quiz.q&&!quiz.q.done;
+  const show=D.filter(d=>{if(d===sel)return true;if(region!=="All"&&d.r!==region)return false;return k>=(region==="All"?3.2:1.6);});
+  const L=gRoot.select("#labels").selectAll("text").data(show,d=>d.i);
+  L.exit().remove();
+  L.enter().append("text").attr("class","lbl").merge(L)
+   .attr("x",d=>proj([d.lon,d.lat])[0]+5/k).attr("y",d=>proj([d.lon,d.lat])[1]+4/k)
+   .style("font-size",(d=>(d===sel?14:11)/k+"px")).style("stroke-width",3/k+"px").classed("big",d=>d===sel)
+   .text(d=>d===sel?(quizHide?"?":d.k+(region==="All"&&k<3.2?` (${d.c})`:"")):d.k);
+}
+function size(){const s=$("map");return[s.clientWidth,s.clientHeight]}
+function fitRegion(){
+  if(!gRoot)return;const [W,H]=size();
+  const fs=region==="All"?null:feats.filter(f=>{const d=byN.get(f.id);return d&&d.r===region});
+  let b;
+  if(!fs){b=[[0,0],[W,H]];}
+  else{
+    const pts=D.filter(d=>d.r===region&&!(region==="Oceania"&&d.lon<0)).map(d=>proj([d.lon,d.lat]));
+    const main=fs.filter(f=>!["643","250","840","124"].includes(f.id)||region==="Europe"&&f.id==="250");
+    b=path.bounds({type:"FeatureCollection",features:main.length?main:fs});
+    if(region==="Europe")b=[[proj([-25,72])[0],proj([-25,72])[1]],[proj([45,34])[0],proj([45,34])[1]]];
+    if(region==="North America")b=[[proj([-170,72])[0],proj([-170,72])[1]],[proj([-55,7])[0],proj([-55,7])[1]]];
+    pts.forEach(([x,y])=>{b[0][0]=Math.min(b[0][0],x);b[0][1]=Math.min(b[0][1],y);b[1][0]=Math.max(b[1][0],x);b[1][1]=Math.max(b[1][1],y)});
+  }
+  const k=Math.min(12,.92/Math.max((b[1][0]-b[0][0])/W,(b[1][1]-b[0][1])/H)),cx=(b[0][0]+b[1][0])/2,cy=(b[0][1]+b[1][1])/2;
+  d3.select("#map").transition().duration(650).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*cx,H/2-k*cy).scale(k));
+}
+function zoomTo(d){
+  const [W,H]=size(),[x,y]=proj([d.lon,d.lat]),f=feats.find(f=>f.id===d.n);
+  let k=6;if(f){const b=path.bounds(f),s=Math.max((b[1][0]-b[0][0])/W,(b[1][1]-b[0][1])/H);k=Math.max(2.2,Math.min(14,.35/s));}
+  d3.select("#map").transition().duration(650).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*x,H/2-k*y).scale(k));
+}
+
+async function load(){
+  const res=await fetch("countries-50m.json");const reader=res.body.getReader();let got=0,chunks=[];
+  for(;;){const {done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;$("load").textContent=`Loading map… ${Math.round(got/1024)} KB`;}
+  const topo=JSON.parse(await new Blob(chunks).text());
+  feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.id!=="010");
+  const [W,H]=size();
+  proj=d3.geoNaturalEarth1().fitExtent([[4,4],[W-4,H-4]],{type:"Sphere"});path=d3.geoPath(proj);
+  const svg=d3.select("#map").attr("viewBox",`0 0 ${W} ${H}`);
+  gRoot=svg.append("g");
+  gRoot.append("path").attr("d",path({type:"Sphere"})).attr("fill","var(--sea)");
+  gRoot.append("path").attr("d",path(d3.geoGraticule10())).attr("fill","none").attr("stroke","var(--line)").attr("stroke-width",.4).attr("vector-effect","non-scaling-stroke");
+  gRoot.append("g").selectAll("path").data(feats).join("path").attr("class",f=>"country"+(byN.has(f.id)?"":" off")).attr("d",path)
+    .attr("fill",f=>{const d=byN.get(f.id);return d?COL[d.r]:null})
+    .on("click",(e,f)=>{const d=byN.get(f.id);if(!d||mode==="quiz")return;select(d,false)})
+    .append("title").text(f=>{const d=byN.get(f.id);return d?`${d.c} — ${d.k}`:(f.properties.name||"")});
+  gRoot.append("g").selectAll("circle").data(D).join("circle").attr("class","cap")
+    .attr("cx",d=>proj([d.lon,d.lat])[0]).attr("cy",d=>proj([d.lon,d.lat])[1]).attr("r",2.6)
+    .on("click",(e,d)=>{if(mode==="quiz")return;select(d,false)})
+    .append("title").text(d=>`${d.k}, ${d.c}`);
+  gRoot.append("g").attr("id","labels");
+  zoom=d3.zoom().scaleExtent([1,40]).translateExtent([[0,0],[W,H]]).on("zoom",e=>{gRoot.attr("transform",e.transform);if(Math.abs(e.transform.k-curK)>.05){curK=e.transform.k;styleMap();}});
+  svg.call(zoom);
+  $("zin").onclick=()=>svg.transition().call(zoom.scaleBy,1.8);$("zout").onclick=()=>svg.transition().call(zoom.scaleBy,1/1.8);
+  $("load").remove();styleMap();
+}
+load().catch(()=>{$("load").textContent="The map couldn't load. The list below still has every country and capital."});
+}
+</script>
+</body></html>
