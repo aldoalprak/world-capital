@@ -53,6 +53,8 @@ header p{margin:4px 0 0;color:var(--mute);max-width:62ch}
 .cap.dim{opacity:.2}.cap.sel{fill:#fff;stroke:var(--ink);stroke-width:2.5}
 .lbl{font:600 11px Barlow,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--sea);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .lbl.big{font-size:14px;font-weight:700}
+.clbl{font:600 10px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.06em;fill:var(--ink);opacity:.72;text-anchor:middle;dominant-baseline:middle;paint-order:stroke;stroke:color-mix(in srgb,var(--card) 55%,transparent);stroke-linejoin:round;pointer-events:none}
+.clbl.sel{opacity:1;font-weight:700}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg);border-radius:10px;padding:4px}
 .modes button{border:0;background:none;border-radius:8px;min-height:40px;font-weight:600}
@@ -209,7 +211,20 @@ function styleMap(){
   if(!gRoot)return;
   gRoot.selectAll(".country").classed("dim",f=>{const d=byN.get(f.id);return d&&region!=="All"&&d.r!==region}).classed("sel",f=>sel&&f.id===sel.n);
   gRoot.selectAll(".cap").classed("dim",d=>region!=="All"&&d.r!==region).classed("sel",d=>d===sel).attr("r",d=>(d===sel?5:2.6)/Math.sqrt(curK));
-  labels();
+  labels();countryLabels();
+  /* hover tooltips would give away answers in the quiz */
+  gRoot.selectAll(".country title").text(f=>{const d=byN.get(f.id);return mode==="quiz"?"":d?`${d.c} — ${d.k}`:(f.properties.name||"")});
+  gRoot.selectAll(".cap title").text(d=>mode==="quiz"?"":`${d.k}, ${d.c}`);
+}
+/* country names: Explore mode only; a name appears once its country is wide enough on screen to hold it */
+let CL=[];
+function countryLabels(){
+  const k=curK;
+  const show=mode!=="explore"?[]:CL.filter(c=>c.d===sel||((region==="All"||c.d.r===region)&&c.w*k>=c.d.c.length*6.2+6&&c.h*k>=12));
+  const L=gRoot.select("#clabels").selectAll("text").data(show,c=>c.d.i);
+  L.exit().remove();
+  L.enter().append("text").attr("class","clbl").attr("x",c=>c.x).attr("y",c=>c.y).text(c=>c.d.c).merge(L)
+   .classed("sel",c=>c.d===sel).style("font-size",10/k+"px").style("stroke-width",2.5/k+"px");
 }
 function labels(){
   const k=curK,quizHide=mode==="quiz"&&quiz.q&&!quiz.q.done;
@@ -263,6 +278,14 @@ async function load(){
     .attr("cx",d=>proj([d.lon,d.lat])[0]).attr("cy",d=>proj([d.lon,d.lat])[1]).attr("r",2.6)
     .on("click",(e,d)=>{if(mode==="quiz")return;select(d,false)})
     .append("title").text(d=>`${d.k}, ${d.c}`);
+  /* anchor each name on the country's largest piece of land, so e.g. France sits on France, not between it and French Guiana */
+  CL=feats.filter(f=>byN.has(f.id)).map(f=>{
+    let g=f.geometry;
+    if(g.type==="MultiPolygon"){const best=g.coordinates.map(c=>({type:"Polygon",coordinates:c})).reduce((a,b)=>path.area(b)>path.area(a)?b:a);g=best;}
+    const [x,y]=path.centroid(g),b=path.bounds(g);
+    return {d:byN.get(f.id),x,y,w:b[1][0]-b[0][0],h:b[1][1]-b[0][1]};
+  }).filter(c=>isFinite(c.x));
+  gRoot.append("g").attr("id","clabels");
   gRoot.append("g").attr("id","labels");
   zoom=d3.zoom().scaleExtent([1,40]).translateExtent([[0,0],[W,H]]).on("zoom",e=>{gRoot.attr("transform",e.transform);if(Math.abs(e.transform.k-curK)>.05){curK=e.transform.k;styleMap();}});
   svg.call(zoom);
